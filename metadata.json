@@ -1,0 +1,6 @@
+{
+  "name": "LaundryLoop",
+  "description": "Smart Hostel Laundry Booking and Management System — a modern SaaS frontend for scheduling, tracking, queuing, QR quick check-in, and hostel sustainability insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
