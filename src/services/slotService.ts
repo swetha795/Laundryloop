@@ -1,29 +1,97 @@
 import api from './api';
 import type { TimeSlot } from '../types';
 
-export interface CreateSlotPayload {
-  label: string;
+export interface BackendSlot {
+  _id: string;
+  date: string;
   startTime: string;
   endTime: string;
-  period: 'Morning' | 'Afternoon' | 'Evening';
   capacity: number;
-  hostelBlock: string;
-  available?: boolean;
+  bookedCount: number;
+  isAvailable: boolean;
 }
 
-/**
- * Proposed Slot API contracts for future backend integration.
- * Endpoints are NOT live in this frontend-only build.
- */
+export interface CreateSlotPayload {
+  date: string;
+  startTime: string;
+  endTime: string;
+  capacity: number;
+  isAvailable: boolean;
+}
+
+interface SlotListResponse {
+  success: boolean;
+  data: {
+    slots: BackendSlot[];
+    pagination?: unknown;
+  };
+}
+
+interface SingleSlotResponse {
+  success: boolean;
+  data: {
+    slot: BackendSlot;
+  };
+}
+
+const getPeriod = (
+  startTime: string
+): 'Morning' | 'Afternoon' | 'Evening' => {
+  const hour = Number(startTime.split(':')[0]);
+
+  if (hour < 12) return 'Morning';
+  if (hour < 17) return 'Afternoon';
+  return 'Evening';
+};
+
+const formatTime = (time: string): string => {
+  const [hours, minutes] = time.split(':');
+  const hour = Number(hours);
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+  const displayHour = hour % 12 || 12;
+
+  return `${displayHour}:${minutes} ${suffix}`;
+};
+
+const mapSlot = (slot: BackendSlot): TimeSlot => ({
+  id: slot._id,
+  date: slot.date,
+  label: `${formatTime(slot.startTime)} - ${formatTime(slot.endTime)}`,
+  startTime: slot.startTime,
+  endTime: slot.endTime,
+  period: getPeriod(slot.startTime),
+  capacity: slot.capacity,
+  bookedCount: slot.bookedCount,
+  available: slot.isAvailable && slot.bookedCount < slot.capacity,
+  hostelBlock: 'All Blocks',
+});
+
 export const slotService = {
-  /** GET /api/slots */
-  getAll: (params?: { date?: string; hostelBlock?: string }) =>
-    api.get<TimeSlot[]>('/slots', { params }),
+  getAll: async (params?: {
+    date?: string;
+    availableOnly?: boolean;
+  }) => {
+    const response = await api.get<SlotListResponse>('/slots', { params });
 
-  /** POST /api/slots */
-  create: (payload: CreateSlotPayload) => api.post<TimeSlot>('/slots', payload),
+    return {
+      ...response,
+      data: response.data.data.slots.map(mapSlot),
+    };
+  },
 
-  /** PATCH /api/slots/:id (optional extension for edits/availability toggles) */
-  update: (id: string, payload: Partial<CreateSlotPayload>) =>
-    api.patch<TimeSlot>(`/slots/${id}`, payload),
+  create: async (payload: CreateSlotPayload) => {
+    const response = await api.post<SingleSlotResponse>('/slots', payload);
+    return mapSlot(response.data.data.slot);
+  },
+    update: async (id: string, patch: Partial<CreateSlotPayload>) => {
+    const response = await api.patch<SingleSlotResponse>(`/slots/${id}`, {
+      ...patch,
+      ...(patch.isAvailable !== undefined
+        ? { isAvailable: patch.isAvailable }
+        : {}),
+    });
+    return mapSlot(response.data.data.slot);
+  },
+
+  remove: (id: string) => api.delete(`/slots/${id}`),
 };

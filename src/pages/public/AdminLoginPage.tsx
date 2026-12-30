@@ -6,7 +6,7 @@ import { useApp } from '../../hooks/useApp';
 import { DEMO_ADMIN } from '../../data/mockData';
 
 export function AdminLoginPage() {
-  const { loginAsAdmin } = useApp();
+  const { loginAsAdmin, pushToast } = useApp();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -14,22 +14,34 @@ export function AdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const next: { email?: string; password?: string } = {};
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      next.email = 'Enter a valid administrator email.';
-    }
-    if (password.length < 4) {
-      next.password = 'Enter your administrator password.';
-    }
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
+  const handleSubmit = async (e: FormEvent) => {
+  e.preventDefault();
 
-    loginAsAdmin(email);
+  const next: { email?: string; password?: string } = {};
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    next.email = 'Enter a valid administrator email.';
+  }
+
+  if (password.length < 4) {
+    next.password = 'Enter your administrator password.';
+  }
+
+  setErrors(next);
+  if (Object.keys(next).length > 0) return;
+
+  try {
+    await loginAsAdmin(email, password);
     navigate('/admin/dashboard');
-  };
-
+  } catch (error: any) {
+    pushToast(
+      'Admin login failed',
+      error.response?.data?.message ||
+        'Invalid administrator email or password.',
+      'warning'
+    );
+  }
+};
   const handleFillDemo = () => {
     setEmail(DEMO_ADMIN.email);
     setPassword('warden123');

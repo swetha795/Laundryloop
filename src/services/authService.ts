@@ -1,19 +1,30 @@
+
 import api from './api';
 import type { UserProfile } from '../types';
-
-export interface RegisterPayload {
-  fullName: string;
-  registerNumber: string;
-  email: string;
-  hostelBlock: string;
-  roomNumber: string;
-  password: string;
-}
 
 export interface LoginPayload {
   email: string;
   password: string;
-  role?: 'student' | 'admin';
+}
+
+interface BackendUser {
+  id: string;
+  fullName: string;
+  registerNumber?: string;
+  email: string;
+  role: 'student' | 'admin';
+  hostelBlock?: string;
+  roomNumber?: string;
+  createdAt?: string;
+}
+
+interface BackendAuthResponse {
+  success: boolean;
+  message: string;
+  data: {
+    token: string;
+    user: BackendUser;
+  };
 }
 
 export interface AuthResponse {
@@ -21,16 +32,31 @@ export interface AuthResponse {
   user: UserProfile;
 }
 
-/**
- * Proposed Auth API contracts for future backend integration.
- * Endpoints are NOT live in this frontend-only build.
- */
-export const authService = {
-  /** POST /api/auth/register */
-  register: (payload: RegisterPayload) =>
-    api.post<AuthResponse>('/auth/register', payload),
+async function login(
+  endpoint: string,
+  payload: LoginPayload
+): Promise<AuthResponse> {
+  const response = await api.post<BackendAuthResponse>(endpoint, payload);
+  const { token, user } = response.data.data;
 
-  /** POST /api/auth/login */
-  login: (payload: LoginPayload) =>
-    api.post<AuthResponse>('/auth/login', payload),
+  const profile: UserProfile = {
+    id: user.id,
+    fullName: user.fullName,
+    registerNumber: user.registerNumber,
+    email: user.email,
+    role: user.role,
+    hostelBlock: user.hostelBlock,
+    roomNumber: user.roomNumber,
+    joinedDate: user.createdAt || new Date().toISOString(),
+  };
+
+  return { token, user: profile };
+}
+
+export const authService = {
+  loginStudent: (payload: LoginPayload) =>
+    login('/auth/login', payload),
+
+  loginAdmin: (payload: LoginPayload) =>
+    login('/auth/admin/login', payload),
 };

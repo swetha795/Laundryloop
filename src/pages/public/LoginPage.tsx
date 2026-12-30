@@ -20,24 +20,34 @@ export function LoginPage() {
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetSent, setResetSent] = useState(false);
+const handleSubmit = async (e: FormEvent) => {
+  e.preventDefault();
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const next: { email?: string; password?: string } = {};
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      next.email = 'Enter a valid email address.';
-    }
-    if (password.length < 4) {
-      next.password = 'Enter your password (at least 4 characters).';
-    }
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
+  const next: { email?: string; password?: string } = {};
 
-    loginAsStudent(email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    next.email = 'Enter a valid email address.';
+  }
+
+  if (password.length < 4) {
+    next.password = 'Enter your password (at least 4 characters).';
+  }
+
+  setErrors(next);
+  if (Object.keys(next).length > 0) return;
+
+  try {
+    await loginAsStudent(email, password);
     navigate('/student/dashboard');
-  };
-
-  const handleFillDemo = () => {
+  } catch (error: any) {
+    pushToast(
+      'Login failed',
+      error.response?.data?.message || 'Invalid email or password.',
+      'warning'
+    );
+  }
+};
+    const handleFillDemo = () => {
     setEmail(DEMO_STUDENT.email);
     setPassword('student123');
     setErrors({});

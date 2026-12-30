@@ -7,6 +7,7 @@ import { StatusText } from '../../components/StatusText';
 import { useApp } from '../../hooks/useApp';
 import type { Booking, BookingStatus } from '../../types';
 import { HOSTEL_BLOCKS, formatShortDate } from '../../utils/formatters';
+import { qrService } from '../../services/qrService';
 
 const ALL_STATUSES: BookingStatus[] = [
   'Pending',
@@ -22,6 +23,39 @@ export function BookingManagementPage() {
   const [statusFilter, setStatusFilter] = useState<'All' | BookingStatus>('All');
   const [blockFilter, setBlockFilter] = useState('All');
   const [selected, setSelected] = useState<Booking | null>(null);
+  const [qrPayload, setQrPayload] = useState('');
+const [verifyingQr, setVerifyingQr] = useState(false);
+const [qrMessage, setQrMessage] = useState('');
+const handleVerifyQr = async () => {
+  if (!selected || !qrPayload.trim()) {
+    setQrMessage('Please enter the QR verification data.');
+    return;
+  }
+
+  try {
+    setVerifyingQr(true);
+    setQrMessage('');
+
+    const result = await qrService.verify(qrPayload.trim());
+
+    updateBookingStatus(selected.id, 'Completed', 'Completed');
+
+    setSelected({
+      ...selected,
+      status: 'Completed',
+      trackingStage: 'Completed',
+    });
+
+    setQrPayload('');
+    setQrMessage(result.message || 'QR verified successfully. Booking completed.');
+  } catch (error: any) {
+    setQrMessage(
+      error?.response?.data?.message || 'QR verification failed. Check the QR data.'
+    );
+  } finally {
+    setVerifyingQr(false);
+  }
+};
 
   const filtered = useMemo(() => {
     return bookings.filter((b) => {
@@ -214,6 +248,44 @@ export function BookingManagementPage() {
                 {selected.specialInstructions}
               </p>
             )}
+            <div className="space-y-3 rounded-xl border border-[#DCE1DA] bg-[#F6F6F0] p-4">
+  <div>
+    <h3 className="font-semibold text-[#253B35]">QR Code Verification</h3>
+    <p className="mt-1 text-xs text-[#526861]">
+      Enter the QR code data to verify laundry collection.
+      A valid QR can only be used once.
+    </p>
+  </div>
+
+  {selected.status === 'Completed' ? (
+    <p className="text-sm font-medium text-green-700">
+      This booking is already completed.
+    </p>
+  ) : (
+    <>
+      <textarea
+        value={qrPayload}
+        onChange={(e) => setQrPayload(e.target.value)}
+        placeholder='Paste scanned QR data here: {"v":1,"b":"...","t":"..."}'
+        rows={4}
+        className="w-full rounded-lg border border-[#DCE1DA] bg-white p-3 text-xs text-[#253B35] focus:border-[#164E42] focus:outline-none"
+      />
+
+      <button
+        type="button"
+        onClick={handleVerifyQr}
+        disabled={verifyingQr || !qrPayload.trim()}
+        className="w-full rounded-lg bg-[#164E42] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#103D33] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {verifyingQr ? 'Verifying...' : 'Verify QR & Complete Booking'}
+      </button>
+    </>
+  )}
+
+  {qrMessage && (
+    <p className="text-xs font-medium text-[#164E42]">{qrMessage}</p>
+  )}
+</div>
           </div>
         )}
       </Modal>

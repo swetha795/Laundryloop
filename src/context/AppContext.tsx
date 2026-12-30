@@ -8,7 +8,11 @@ import {
   INITIAL_STUDENTS,
   SERVICE_OPTIONS,
 } from '../data/mockData';
+import { authService } from '../services/authService';
+import { bookingService } from '../services/bookingService';
+import { slotService } from '../services/slotService';
 import type {
+
   Booking,
   BookingStatus,
   LaundryServiceType,
@@ -47,6 +51,7 @@ interface CreateBookingInput {
 }
 
 interface CreateSlotInput {
+  date: string;
   label: string;
   startTime: string;
   endTime: string;
@@ -63,11 +68,11 @@ export interface AppContextValue {
   students: StudentRecord[];
   notifications: NotificationItem[];
   toasts: ToastMessage[];
-  loginAsStudent: (email: string) => UserProfile;
-  loginAsAdmin: (email: string) => UserProfile;
+  loginAsStudent: (email: string, password: string) => Promise<UserProfile>;
+  loginAsAdmin: (email: string, password: string) => Promise<UserProfile>;
   registerStudent: (input: RegisterInput) => UserProfile;
   logout: () => void;
-  createBooking: (input: CreateBookingInput) => Booking | null;
+  createBooking: (input: CreateBookingInput) => Promise<Booking | null>;
   cancelBooking: (bookingId: string) => void;
   updateBookingStatus: (bookingId: string, status: BookingStatus, stage?: TrackingStage) => void;
   advanceBookingStage: (bookingId: string) => void;
@@ -76,6 +81,7 @@ export interface AppContextValue {
   deleteSlot: (slotId: string) => void;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
+
   clearReadNotifications: () => void;
   pushAnnouncement: (title: string, message: string) => void;
   pushToast: (title: string, description?: string, tone?: ToastMessage['tone']) => void;
@@ -178,47 +184,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const loginAsStudent = useCallback(
-    (email: string): UserProfile => {
-      const match = students.find(
-        (s) => s.email.toLowerCase() === email.trim().toLowerCase()
-      );
-      const profile: UserProfile = match
-        ? {
-            id: match.id,
-            fullName: match.fullName,
-            registerNumber: match.registerNumber,
-            email: match.email,
-            role: 'student',
-            hostelBlock: match.hostelBlock,
-            roomNumber: match.roomNumber,
-            joinedDate: match.joinedDate,
-          }
-        : {
-            ...DEMO_STUDENT,
-            email: email.trim() || DEMO_STUDENT.email,
-          };
-      setCurrentUser(profile);
-      pushToast(`Welcome back, ${profile.fullName.split(' ')[0]}`, 'Signed in to student workspace (demo mode).');
-      return profile;
-    },
-    [students, pushToast]
-  );
+ const loginAsStudent = useCallback(
+  async (email: string, password: string): Promise<UserProfile> => {
+    const { token, user } = await authService.loginStudent({
+      email: email.trim(),
+      password,
+    });
 
-  const loginAsAdmin = useCallback(
-    (email: string): UserProfile => {
-      const profile: UserProfile = {
-        ...DEMO_ADMIN,
-        email: email.trim() || DEMO_ADMIN.email,
-      };
-      setCurrentUser(profile);
-      pushToast('Warden console ready', 'Signed in with admin demo session.', 'info');
-      return profile;
-    },
-    [pushToast]
-  );
+    window.localStorage.setItem('laundryloop_token', token);
+    setCurrentUser(user);
 
-  const registerStudent = useCallback(
+    pushToast(
+      `Welcome back, ${user.fullName.split(' ')[0]}`,
+      'Student login successful.'
+    );
+
+    return user;
+  },
+  [pushToast]
+);
+const loginAsAdmin = useCallback(
+  async (email: string, password: string): Promise<UserProfile> => {
+    const { token, user } = await authService.loginAdmin({
+      email: email.trim(),
+      password,
+    });
+
+    window.localStorage.setItem('laundryloop_token', token);
+    setCurrentUser(user);
+
+    pushToast(
+      'Warden console ready',
+      'Admin login successful.',
+      'info'
+    );
+
+    return user;
+  },
+  [pushToast]
+);
+   const registerStudent = useCallback(
     (input: RegisterInput): UserProfile => {
       const id = `STU-${String(students.length + 1).padStart(3, '0')}`;
       const today = new Date().toISOString().slice(0, 10);
@@ -258,63 +263,100 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [students.length, appendNotification, pushToast]
   );
 
-  const logout = useCallback(() => {
-    setCurrentUser(null);
-    pushToast('Signed out', 'Returned to the public site.', 'info');
-  }, [pushToast]);
+const logout = useCallback(() => {
+  window.localStorage.removeItem('laundryloop_token');
+  setCurrentUser(null);
+  pushToast('Signed out', 'Returned to the public site.', 'info');
+}, [pushToast]);
 
   const createBooking = useCallback(
-    (input: CreateBookingInput): Booking | null => {
-      const targetSlot = slots.find((s) => s.id === input.slotId);
-      if (!targetSlot || !targetSlot.available || targetSlot.bookedCount >= targetSlot.capacity) {
-        pushToast('Slot unavailable', 'Please select another open time slot.', 'warning');
-        return null;
-      }
+  async (input: CreateBookingInput): Promise<Booking | null> => {
+    const targetSlot = slots.find((s) => s.id === input.slotId);
 
-      const activeUser = currentUser?.role === 'student' ? currentUser : DEMO_STUDENT;
-      const serviceMeta = SERVICE_OPTIONS.find((s) => s.id === input.serviceType);
-      const waterSaved = (serviceMeta?.waterSavedPerBagLiters ?? 16) * input.bagCount;
-      const timeNow = new Date().toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+    if (
+      !targetSlot ||
+      !targetSlot.available ||
+      targetSlot.bookedCount >= targetSlot.capacity
+    ) {
+      pushToast(
+        'Slot unavailable',
+        'Please select another open time slot.',
+        'warning'
+      );
+      return null;
+    }
 
-      const booking: Booking = {
-        id: generateBookingId(),
-        studentId: activeUser.id,
-        studentName: activeUser.fullName,
-        registerNumber: activeUser.registerNumber || '22BCS1042',
-        hostelBlock: input.hostelBlock || activeUser.hostelBlock || 'Cedar Block',
-        floor: input.floor,
-        roomNumber: input.roomNumber || activeUser.roomNumber || 'C-314',
+    if (!currentUser || currentUser.role !== 'student') {
+      pushToast('Login required', 'Please login as a student.', 'warning');
+      return null;
+    }
+
+    try {
+      const response = await bookingService.create({
         date: input.date,
-        slotId: targetSlot.id,
-        slotLabel: targetSlot.label,
+        slotId: input.slotId,
         serviceType: input.serviceType,
         bagCount: input.bagCount,
-        estimatedWeightKg: Number((input.bagCount * 2.8).toFixed(1)),
-        status: 'Confirmed',
+        hostelBlock: input.hostelBlock,
+        floor: input.floor,
+        roomNumber: input.roomNumber,
+        specialInstructions: input.specialInstructions,
+      });
+
+      const saved = response.data.data.booking;
+
+      const serviceMeta = SERVICE_OPTIONS.find(
+        (s) => s.id === input.serviceType
+      );
+
+      const waterSaved =
+        (serviceMeta?.waterSavedPerBagLiters ?? 16) * input.bagCount;
+
+      const booking: Booking = {
+        id: saved._id,
+        studentId: currentUser.id,
+        studentName: currentUser.fullName,
+        registerNumber: currentUser.registerNumber || '',
+        hostelBlock: input.hostelBlock || currentUser.hostelBlock || '',
+        floor: input.floor,
+        roomNumber: input.roomNumber || currentUser.roomNumber || '',
+        date: saved.bookingDate.split('T')[0],
+        slotId: input.slotId,
+        slotLabel: targetSlot.label,
+        serviceType: input.serviceType,
+        bagCount: saved.numberOfBags,
+        estimatedWeightKg: Number(
+          (saved.numberOfBags * 2.8).toFixed(1)
+        ),
+        status: saved.status as BookingStatus,
         trackingStage: 'Booking Confirmed',
-        machineAssigned: 'Pending assignment',
-        specialInstructions: input.specialInstructions?.trim() || undefined,
-        createdAt: new Date().toISOString(),
-        ecoWaterSavedLiters: waterSaved,
         stageHistory: TRACKING_STAGES.map((stage, index) => ({
           stage,
-          timestamp: index === 0 ? timeNow : null,
+          timestamp: index === 0 ? new Date().toISOString() : null,
           note:
             index === 0
-              ? `Reserved ${input.bagCount} bag(s) for ${targetSlot.label} (${input.hostelBlock}, ${input.floor}, Room ${input.roomNumber})`
+              ? 'Booking successfully saved to the database.'
               : 'Pending previous stage',
         })),
+        machineAssigned: 'Pending assignment',
+        specialInstructions: saved.specialInstructions || undefined,
+        createdAt: saved.createdAt,
+        ecoWaterSavedLiters: waterSaved,
       };
 
       setBookings((prev) => [booking, ...prev]);
+
       setSlots((prev) =>
-        prev.map((s) =>
-          s.id === targetSlot.id
-            ? { ...s, bookedCount: Math.min(s.capacity, s.bookedCount + 1) }
-            : s
+        prev.map((slot) =>
+          slot.id === targetSlot.id
+            ? {
+                ...slot,
+                bookedCount: Math.min(
+                  slot.capacity,
+                  slot.bookedCount + 1
+                ),
+              }
+            : slot
         )
       );
 
@@ -322,111 +364,146 @@ export function AppProvider({ children }: { children: ReactNode }) {
         'student',
         'booking',
         `Booking ${booking.id} confirmed`,
-        `${booking.serviceType} scheduled for ${booking.date} (${booking.slotLabel}).`,
+        `${booking.serviceType} scheduled for ${booking.date}.`,
         booking.id
       );
-      appendNotification(
-        'admin',
-        'booking',
-        `New reservation ${booking.id}`,
-        `${booking.studentName} (${booking.hostelBlock}, ${booking.floor}, Room ${booking.roomNumber}) booked ${booking.bagCount} bag(s).`,
-        booking.id
-      );
-      pushToast('Booking confirmed', `${booking.id} reserved for ${booking.slotLabel}.`);
-      return booking;
-    },
-    [slots, currentUser, appendNotification, pushToast]
-  );
 
-  const cancelBooking = useCallback(
-    (bookingId: string) => {
+      pushToast(
+        'Booking confirmed',
+        `${booking.id} reserved for ${booking.slotLabel}.`
+      );
+
+      return booking;
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.message ||
+        'Unable to create booking. Please try again.';
+
+      pushToast('Booking failed', message, 'warning');
+      return null;
+    }
+  },
+  [slots, currentUser, appendNotification, pushToast]
+);
+
+    const cancelBooking = useCallback(
+    async (bookingId: string) => {
       const target = bookings.find((b) => b.id === bookingId);
+
       if (!target || target.status === 'Cancelled' || target.status === 'Completed') return;
 
-      setBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, status: 'Cancelled' } : b))
-      );
-      setSlots((prev) =>
-        prev.map((s) =>
-          s.id === target.slotId ? { ...s, bookedCount: Math.max(0, s.bookedCount - 1) } : s
-        )
-      );
-      appendNotification(
-        'student',
-        'cancellation',
-        `Booking ${bookingId} cancelled`,
-        `Your reservation for ${target.slotLabel} was cancelled and the slot reopened.`,
-        bookingId
-      );
-      pushToast('Booking cancelled', `${bookingId} has been removed from your active queue.`, 'warning');
-    },
-    [bookings, appendNotification, pushToast]
-  );
+      try {
+        await bookingService.cancel(bookingId);
 
-  const updateBookingStatus = useCallback(
-    (bookingId: string, status: BookingStatus, stage?: TrackingStage) => {
-      const timeNow = new Date().toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      setBookings((prev) =>
-        prev.map((b) => {
-          if (b.id !== bookingId) return b;
-          const nextStage: TrackingStage =
-            stage ??
-            (status === 'Completed'
-              ? 'Completed'
-              : status === 'In Progress' && b.trackingStage === 'Booking Confirmed'
-                ? 'Washing'
-                : status === 'Confirmed'
-                  ? 'Booking Confirmed'
-                  : b.trackingStage);
-
-          const nextIdx = TRACKING_STAGES.indexOf(nextStage);
-          const updatedHistory = b.stageHistory.map((item, idx) =>
-            idx <= nextIdx
-              ? {
-                  ...item,
-                  timestamp: item.timestamp || timeNow,
-                  note:
-                    idx === nextIdx
-                      ? `Updated to ${nextStage} (demo state)`
-                      : item.note,
-                }
-              : item
-          );
-
-          return {
-            ...b,
-            status,
-            trackingStage: status === 'Cancelled' ? b.trackingStage : nextStage,
-            stageHistory: updatedHistory,
-          };
-        })
-      );
-
-      if (status === 'Completed') {
-        appendNotification(
-          'student',
-          'ready',
-          `Booking ${bookingId} completed`,
-          'Your laundry load is marked completed. Thank you for using LaundryLoop.',
-          bookingId
+        setBookings((prev) =>
+          prev.map((b) =>
+            b.id === bookingId ? { ...b, status: 'Cancelled' } : b
+          )
         );
-      } else if (status === 'Cancelled') {
+
+        setSlots((prev) =>
+          prev.map((s) =>
+            s.id === target.slotId
+              ? { ...s, bookedCount: Math.max(0, s.bookedCount - 1) }
+              : s
+          )
+        );
+
         appendNotification(
           'student',
           'cancellation',
           `Booking ${bookingId} cancelled`,
-          'An administrator marked this booking as cancelled.',
+          `Your reservation for ${target.slotLabel} was cancelled and the slot reopened.`,
           bookingId
         );
+
+        pushToast('Booking cancelled', `${bookingId} has been cancelled successfully.`, 'warning');
+      } catch (error: any) {
+        pushToast(
+          'Cancellation failed',
+          error?.response?.data?.message || 'Unable to cancel booking. Please try again.',
+          'warning'
+        );
       }
-      pushToast(`Status updated to ${status}`, `Booking ${bookingId} synced across views.`);
+    },
+    [bookings, appendNotification, pushToast]
+  );
+  const updateBookingStatus = useCallback(
+    async (bookingId: string, status: BookingStatus, stage?: TrackingStage) => {
+      try {
+        await bookingService.updateStatus(bookingId, { status });
+
+        const timeNow = new Date().toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
+        setBookings((prev) =>
+          prev.map((b) => {
+            if (b.id !== bookingId) return b;
+
+            const nextStage: TrackingStage =
+              stage ??
+              (status === 'Completed'
+                ? 'Completed'
+                : status === 'In Progress'
+                  ? 'Washing'
+                  : status === 'Confirmed'
+                    ? 'Booking Confirmed'
+                    : b.trackingStage);
+
+            const nextIdx = TRACKING_STAGES.indexOf(nextStage);
+
+            const updatedHistory = b.stageHistory.map((item, idx) =>
+              idx <= nextIdx
+                ? {
+                    ...item,
+                    timestamp: item.timestamp || timeNow,
+                    note: idx === nextIdx
+                      ? `Updated to ${nextStage}`
+                      : item.note,
+                  }
+                : item
+            );
+
+            return {
+              ...b,
+              status,
+              trackingStage: status === 'Cancelled' ? b.trackingStage : nextStage,
+              stageHistory: updatedHistory,
+            };
+          })
+        );
+
+        if (status === 'Completed') {
+          appendNotification(
+            'student',
+            'ready',
+            `Booking ${bookingId} completed`,
+            'Your laundry load is marked completed. Thank you for using LaundryLoop.',
+            bookingId
+          );
+        } else if (status === 'Cancelled') {
+          appendNotification(
+            'student',
+            'cancellation',
+            `Booking ${bookingId} cancelled`,
+            'An administrator marked this booking as cancelled.',
+            bookingId
+          );
+        }
+
+        pushToast('Status updated', `Booking ${bookingId} saved to MongoDB.`);
+      } catch (error: any) {
+        pushToast(
+          'Status update failed',
+          error?.response?.data?.message || 'Unable to update booking status.',
+          'warning'
+        );
+      }
     },
     [appendNotification, pushToast]
   );
-
   const advanceBookingStage = useCallback(
     (bookingId: string) => {
       const target = bookings.find((b) => b.id === bookingId);
@@ -452,36 +529,75 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const addSlot = useCallback(
-    (input: CreateSlotInput) => {
-      const newSlot: TimeSlot = {
-        id: `SLOT-${String(Date.now()).slice(-4)}`,
-        label: input.label.trim(),
+  async (input: CreateSlotInput) => {
+    try {
+      const savedSlot = await slotService.create({
+        date: input.date,
         startTime: input.startTime,
         endTime: input.endTime,
-        period: input.period,
         capacity: input.capacity,
-        bookedCount: 0,
-        available: input.available,
-        hostelBlock: input.hostelBlock,
-      };
-      setSlots((prev) => [...prev, newSlot]);
-      pushToast('Time slot added', `${newSlot.label} is now visible in the booking grid.`);
-    },
-    [pushToast]
-  );
+        isAvailable: input.available,
+      });
 
-  const updateSlot = useCallback(
-    (slotId: string, patch: Partial<TimeSlot>) => {
-      setSlots((prev) => prev.map((s) => (s.id === slotId ? { ...s, ...patch } : s)));
-      pushToast('Slot updated', 'Changes reflected immediately in the demo schedule.');
+      setSlots((prev) => [...prev, savedSlot]);
+
+      pushToast(
+        'Time slot added',
+        `${savedSlot.label} saved successfully to MongoDB.`
+      );
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.message ||
+        'Unable to save slot. Please try again.';
+
+      pushToast('Slot creation failed', message, 'warning');
+    }
+  },
+  [pushToast]
+);
+
+    const updateSlot = useCallback(
+    async (slotId: string, patch: Partial<TimeSlot>) => {
+      try {
+        const savedSlot = await slotService.update(slotId, {
+          ...(patch.date !== undefined ? { date: patch.date } : {}),
+          ...(patch.startTime !== undefined ? { startTime: patch.startTime } : {}),
+          ...(patch.endTime !== undefined ? { endTime: patch.endTime } : {}),
+          ...(patch.capacity !== undefined ? { capacity: patch.capacity } : {}),
+          ...(patch.available !== undefined ? { isAvailable: patch.available } : {}),
+        });
+
+        setSlots((prev) =>
+          prev.map((s) => (s.id === slotId ? savedSlot : s))
+        );
+
+        pushToast('Slot updated', 'Changes saved successfully to MongoDB.');
+      } catch (error: any) {
+        pushToast(
+          'Slot update failed',
+          error?.response?.data?.message || 'Unable to update slot.',
+          'warning'
+        );
+      }
     },
     [pushToast]
   );
 
   const deleteSlot = useCallback(
-    (slotId: string) => {
-      setSlots((prev) => prev.filter((s) => s.id !== slotId));
-      pushToast('Slot removed', 'Time slot deleted from demo schedule.', 'info');
+    async (slotId: string) => {
+      try {
+        await slotService.remove(slotId);
+
+        setSlots((prev) => prev.filter((s) => s.id !== slotId));
+
+        pushToast('Slot removed', 'Slot deleted successfully from MongoDB.', 'info');
+      } catch (error: any) {
+        pushToast(
+          'Slot deletion failed',
+          error?.response?.data?.message || 'Unable to delete slot.',
+          'warning'
+        );
+      }
     },
     [pushToast]
   );
@@ -518,6 +634,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     window.localStorage.removeItem(STORAGE_KEY);
     pushToast('Demo data restored', 'Sample records reset to initial state.', 'info');
   }, [pushToast]);
+    useEffect(() => {
+    if (!currentUser) return;
+
+    let cancelled = false;
+
+    const loadSlots = async () => {
+      try {
+        const response = await slotService.getAll({
+          availableOnly: false,
+        });
+
+        if (!cancelled) {
+          setSlots(response.data);
+        }
+      } catch (error) {
+        console.error('Failed to load slots:', error);
+      }
+    };
+
+    void loadSlots();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id]);
 
   return (
     <AppContext.Provider

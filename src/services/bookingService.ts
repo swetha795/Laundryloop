@@ -1,10 +1,11 @@
+
 import api from './api';
-import type { Booking, BookingStatus, LaundryServiceType, TrackingStage } from '../types';
+import type { BookingStatus } from '../types';
 
 export interface CreateBookingPayload {
   date: string;
   slotId: string;
-  serviceType: LaundryServiceType;
+  serviceType: string;
   bagCount: number;
   hostelBlock: string;
   floor: string;
@@ -12,28 +13,70 @@ export interface CreateBookingPayload {
   specialInstructions?: string;
 }
 
-export interface UpdateBookingStatusPayload {
-  status: BookingStatus;
-  trackingStage?: TrackingStage;
+export interface BackendBookingResponse {
+  _id: string;
+  bookingId: string;
+  studentId: any;
+  slotId: any;
+  bookingDate: string;
+  laundryType: string;
+  numberOfBags: number;
+  specialInstructions?: string;
+  status: string;
+  createdAt: string;
 }
 
-/**
- * Proposed Booking API contracts for future backend integration.
- * Endpoints are NOT live in this frontend-only build.
- */
-export const bookingService = {
-  /** GET /api/bookings */
-  getAll: (params?: { status?: BookingStatus; date?: string; studentId?: string }) =>
-    api.get<Booking[]>('/bookings', { params }),
+export interface BookingListResponse {
+  success: boolean;
+  data: {
+    bookings: BackendBookingResponse[];
+    pagination?: any;
+  };
+}
 
-  /** POST /api/bookings */
-  create: (payload: CreateBookingPayload) =>
-    api.post<Booking>('/bookings', payload),
+export interface SingleBookingResponse {
+  success: boolean;
+  data: {
+    booking: BackendBookingResponse;
+  };
+}
 
-  /** GET /api/bookings/:id */
-  getById: (id: string) => api.get<Booking>(`/bookings/${id}`),
+const getLaundryType = (service: string): string => {
+  const mapping: Record<string, string> = {
+    'Standard Wash & Fold': 'Regular',
+    'Express 4-Hour Wash': 'Express',
+    'Delicate Cold Cycle': 'Delicates',
+    'Heavy Bedding & Linens': 'Bed Linen',
+  };
 
-  /** PATCH /api/bookings/:id/status */
-  updateStatus: (id: string, payload: UpdateBookingStatusPayload) =>
-    api.patch<Booking>(`/bookings/${id}/status`, payload),
+  return mapping[service] || 'Regular';
 };
+
+export const bookingService = {
+  getAll: (params?: {
+    status?: BookingStatus;
+    date?: string;
+    studentId?: string;
+  }) =>
+    api.get<BookingListResponse>('/bookings', { params }),
+
+  create: (payload: CreateBookingPayload) =>
+    api.post<SingleBookingResponse>('/bookings', {
+      slotId: payload.slotId,
+      laundryType: getLaundryType(payload.serviceType),
+      numberOfBags: payload.bagCount,
+      specialInstructions: payload.specialInstructions || '',
+    }),
+
+  getById: (id: string) =>
+    api.get<SingleBookingResponse>(`/bookings/${id}`),
+
+   updateStatus: (id: string, payload: { status: BookingStatus }) =>
+    api.patch<SingleBookingResponse>(`/bookings/${id}/status`, payload),
+
+  cancel: (id: string) =>
+    api.patch<SingleBookingResponse>(`/bookings/${id}/cancel`),
+    
+};
+
+

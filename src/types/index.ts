@@ -56,6 +56,7 @@ export interface StudentRecord {
 
 export interface TimeSlot {
   id: string;
+  date: string;
   label: string;
   startTime: string;
   endTime: string;
@@ -65,6 +66,8 @@ export interface TimeSlot {
   available: boolean;
   hostelBlock: string;
 }
+
+
 
 export interface BookingStageEvent {
   stage: TrackingStage;

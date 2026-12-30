@@ -7,6 +7,7 @@ import type { TimeSlot } from '../../types';
 import { HOSTEL_BLOCKS } from '../../utils/formatters';
 
 interface SlotFormState {
+  date: string;
   label: string;
   startTime: string;
   endTime: string;
@@ -15,8 +16,8 @@ interface SlotFormState {
   hostelBlock: string;
   available: boolean;
 }
-
 const DEFAULT_FORM: SlotFormState = {
+  date: '2027-01-06',
   label: '08:00 AM – 10:00 AM',
   startTime: '08:00',
   endTime: '10:00',
@@ -25,7 +26,6 @@ const DEFAULT_FORM: SlotFormState = {
   hostelBlock: 'All Blocks',
   available: true,
 };
-
 export function SlotManagementPage() {
   const { slots, addSlot, updateSlot, deleteSlot } = useApp();
   const [modalOpen, setModalOpen] = useState(false);
@@ -38,30 +38,36 @@ export function SlotManagementPage() {
     setModalOpen(true);
   };
 
-  const openEdit = (slot: TimeSlot) => {
-    setEditingSlot(slot);
-    setForm({
-      label: slot.label,
-      startTime: slot.startTime,
-      endTime: slot.endTime,
-      period: slot.period,
-      capacity: slot.capacity,
-      hostelBlock: slot.hostelBlock,
-      available: slot.available,
-    });
-    setModalOpen(true);
-  };
+const openEdit = (slot: TimeSlot) => {
+  setEditingSlot(slot);
+  setForm({
+    date: slot.date || '2027-01-06',
+    label: slot.label,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    period: slot.period,
+    capacity: slot.capacity,
+    hostelBlock: slot.hostelBlock,
+    available: slot.available,
+  });
+  setModalOpen(true);
+};
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!form.label.trim() || form.capacity < 1) return;
-    if (editingSlot) {
-      updateSlot(editingSlot.id, form);
-    } else {
-      addSlot(form);
-    }
-    setModalOpen(false);
-  };
+const handleSubmit = async (e: FormEvent) => {
+  e.preventDefault();
+
+  if (!form.label.trim() || form.capacity < 1 || !form.date) {
+    return;
+  }
+
+  if (editingSlot) {
+    updateSlot(editingSlot.id, form);
+  } else {
+    await addSlot(form);
+  }
+
+  setModalOpen(false);
+};
 
   return (
     <DashboardLayout role="admin" pageTitle="Slot Management" sectionLabel="Slot Manager">
@@ -170,7 +176,26 @@ export function SlotManagementPage() {
         title={editingSlot ? 'Edit Time Slot' : 'Add Time Slot'}
         subtitle="Changes are reflected immediately in the frontend demo schedule."
       >
+
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+  <label
+    htmlFor="slot-date"
+    className="block text-sm font-medium text-[#253B35]"
+  >
+    Slot date
+  </label>
+  <input
+    id="slot-date"
+    type="date"
+    required
+    value={form.date}
+    onChange={(e) =>
+      setForm((f) => ({ ...f, date: e.target.value }))
+    }
+    className="mt-1.5 w-full rounded-xl border border-[#DCE1DA] px-3.5 py-2.5 text-sm focus:border-[#164E42] focus:outline-none"
+  />
+</div>
           <div>
             <label htmlFor="slot-label" className="block text-sm font-medium text-[#253B35]">
               Display label

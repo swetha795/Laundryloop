@@ -61,6 +61,7 @@ export function BookLaundryPage() {
   }>({});
   const [notes, setNotes] = useState('');
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const availableRooms = useMemo(
     () => getRoomsForBlockAndFloor(hostelBlock, floor),
@@ -122,19 +123,28 @@ export function BookLaundryPage() {
     setViewMonth(next.getMonth());
   };
 
-  const handleConfirm = () => {
-    if (!selectedSlotId) return;
-    const nextErrors: { hostelBlock?: string; floor?: string; roomNumber?: string } = {};
-    if (!hostelBlock) nextErrors.hostelBlock = 'Please select a hostel block.';
-    if (!floor) nextErrors.floor = 'Please select a floor.';
-    if (!roomNumber) nextErrors.roomNumber = 'Please select a room number.';
+ const handleConfirm = async () => {
+  if (!selectedSlotId || isSubmitting) return;
 
-    if (Object.keys(nextErrors).length > 0) {
-      setLocationErrors(nextErrors);
-      return;
-    }
+  const nextErrors: {
+    hostelBlock?: string;
+    floor?: string;
+    roomNumber?: string;
+  } = {};
 
-    const created = createBooking({
+  if (!hostelBlock) nextErrors.hostelBlock = 'Please select a hostel block.';
+  if (!floor) nextErrors.floor = 'Please select a floor.';
+  if (!roomNumber) nextErrors.roomNumber = 'Please select a room number.';
+
+  if (Object.keys(nextErrors).length > 0) {
+    setLocationErrors(nextErrors);
+    return;
+  }
+
+  setIsSubmitting(true);
+
+  try {
+    const created = await createBooking({
       date: selectedDate,
       slotId: selectedSlotId,
       serviceType,
@@ -144,10 +154,14 @@ export function BookLaundryPage() {
       roomNumber,
       specialInstructions: notes,
     });
+
     if (created) {
       setConfirmedBooking(created);
     }
-  };
+  } finally {
+    setIsSubmitting(false);
+  }
+};
 
   if (confirmedBooking) {
     return (
@@ -161,8 +175,7 @@ export function BookLaundryPage() {
               Your laundry slot is reserved
             </h2>
             <p className="mt-2 max-w-lg text-sm text-[#526861]">
-              Present this QR demonstration card at the {confirmedBooking.hostelBlock} drop-off
-              desk. Created in local frontend demo state.
+              Your booking has been saved successfully. Show this booking QR at the {confirmedBooking.hostelBlock} drop-off desk.
             </p>
           </div>
 
@@ -174,7 +187,7 @@ export function BookLaundryPage() {
                     bookingId: confirmedBooking.id,
                     block: confirmedBooking.hostelBlock,
                     slot: confirmedBooking.slotLabel,
-                    demo: true,
+                  
                   })}
                   size={132}
                   fgColor="#164E42"
@@ -653,22 +666,23 @@ export function BookLaundryPage() {
                 </dd>
               </div>
             </dl>
-
             <button
-              type="button"
-              disabled={
-                !selectedSlot ||
-                !selectedSlot.available ||
-                selectedSlot.bookedCount >= selectedSlot.capacity ||
-                !hostelBlock ||
-                !floor ||
-                !roomNumber
-              }
-              onClick={handleConfirm}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#164E42] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#103C33] disabled:bg-[#B7C4BC] disabled:cursor-not-allowed cursor-pointer"
-            >
-              <span>Confirm Booking</span>
-            </button>
+  type="button"
+  disabled={
+    isSubmitting ||
+    !selectedSlot ||
+    !selectedSlot.available ||
+    selectedSlot.bookedCount >= selectedSlot.capacity ||
+    !hostelBlock ||
+    !floor ||
+    !roomNumber
+  }
+  onClick={handleConfirm}
+  className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#164E42] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#103C33] disabled:bg-[#B7C4BC] disabled:cursor-not-allowed cursor-pointer"
+>
+  <span>{isSubmitting ? 'Booking...' : 'Confirm Booking'}</span>
+</button>
+
             {(!hostelBlock || !floor || !roomNumber) && (
               <p className="mt-2 text-center text-xs text-[#9C5B1B]">
                 Select Hostel Block, Floor, and Room Number to confirm.

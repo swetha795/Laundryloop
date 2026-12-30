@@ -45,7 +45,7 @@ async function releaseSlotCapacity(slotId) {
         },
       },
     ],
-    { new: true }
+    { new: true, updatePipeline: true }
   );
 }
 
@@ -94,7 +94,7 @@ export const createBooking = asyncHandler(async (req, res, next) => {
         },
       },
     ],
-    { new: true }
+    { new: true, updatePipeline: true }
   );
 
   if (!reservedSlot) {
@@ -403,7 +403,7 @@ export const cancelBooking = asyncHandler(async (req, res, next) => {
         qrExpiresAt: null,
       },
     },
-    { new: true }
+    { new: true, updatePipeline: true }
   );
 
   if (!cancelled) {
@@ -525,7 +525,7 @@ export const verifyBookingQr = asyncHandler(async (req, res, next) => {
         queuePosition: null,
       },
     },
-    { new: true }
+    { new: true, updatePipeline: true }
   )
     .populate('studentId', 'fullName registerNumber hostelBlock roomNumber')
     .populate('slotId', 'date startTime endTime');
