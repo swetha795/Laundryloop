@@ -10,9 +10,9 @@ import axios from 'axios';
  * using client-side sample data managed in AppContext.
  */
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+  import.meta.env.VITE_API_BASE_URL || 'https://laundry-loop.onrender.com/api';
 
-export const IS_DEMO_MODE = !import.meta.env.VITE_API_BASE_URL;
+export const IS_DEMO_MODE = false;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
