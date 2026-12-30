@@ -77,6 +77,7 @@ export interface AppContextValue {
   updateBookingStatus: (bookingId: string, status: BookingStatus, stage?: TrackingStage) => void;
   advanceBookingStage: (bookingId: string) => void;
   addSlot: (input: CreateSlotInput) => void;
+  generateMonthlySlots: (year: number, month: number) => Promise<void>;
   updateSlot: (slotId: string, patch: Partial<TimeSlot>) => void;
   deleteSlot: (slotId: string) => void;
   markNotificationRead: (id: string) => void;
@@ -555,6 +556,31 @@ const logout = useCallback(() => {
   },
   [pushToast]
 );
+const generateMonthlySlots = useCallback(
+  async (year: number, month: number) => {
+    try {
+      const result = await slotService.generateMonthly(year, month);
+
+      const response = await slotService.getAll({
+        availableOnly: false,
+      });
+
+      setSlots(response.data);
+
+      pushToast(
+        'Monthly slots generated',
+        `${result.created} new slots created. ${result.existing} existing slots preserved.`
+      );
+    } catch (error: any) {
+      pushToast(
+        'Monthly generation failed',
+        error?.response?.data?.message || 'Unable to generate monthly slots.',
+        'warning'
+      );
+    }
+  },
+  [pushToast]
+);
 
     const updateSlot = useCallback(
     async (slotId: string, patch: Partial<TimeSlot>) => {
@@ -678,6 +704,7 @@ const logout = useCallback(() => {
         updateBookingStatus,
         advanceBookingStage,
         addSlot,
+        generateMonthlySlots,
         updateSlot,
         deleteSlot,
         markNotificationRead,

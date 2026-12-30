@@ -212,3 +212,70 @@ export const deleteSlot = asyncHandler(async (req, res, next) => {
     data: {},
   });
 });
+/**
+ * POST /api/slots/generate-month
+ * Admin only: generate daily slots for a selected month.
+ * Existing slots are preserved and duplicates are skipped.
+ */
+export const generateMonthlySlots = asyncHandler(async (req, res, next) => {
+  const year = Number(req.body.year);
+  const month = Number(req.body.month);
+
+  if (
+    !Number.isInteger(year) ||
+    year < 2027 ||
+    !Number.isInteger(month) ||
+    month < 1 ||
+    month > 12
+  ) {
+    return next(new AppError('Please provide a valid year and month.', 400));
+  }
+
+  const timeWindows = [
+    { startTime: '08:00', endTime: '09:00', capacity: 8 },
+    { startTime: '13:00', endTime: '14:00', capacity: 10 },
+    { startTime: '17:00', endTime: '18:00', capacity: 8 },
+  ];
+
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const operations = [];
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+    for (const window of timeWindows) {
+      operations.push({
+        updateOne: {
+          filter: {
+            date,
+            startTime: window.startTime,
+            endTime: window.endTime,
+          },
+          update: {
+            $setOnInsert: {
+              date,
+              startTime: window.startTime,
+              endTime: window.endTime,
+              capacity: window.capacity,
+              bookedCount: 0,
+              isAvailable: true,
+            },
+          },
+          upsert: true,
+        },
+      });
+    }
+  }
+
+  const result = await LaundrySlot.bulkWrite(operations, { ordered: false });
+
+  return res.status(200).json({
+    success: true,
+    message: 'Monthly slots generated successfully.',
+    data: {
+      created: result.upsertedCount,
+      existing: operations.length - result.upsertedCount,
+      total: operations.length,
+    },
+  });
+});

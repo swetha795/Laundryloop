@@ -27,10 +27,33 @@ const DEFAULT_FORM: SlotFormState = {
   available: true,
 };
 export function SlotManagementPage() {
-  const { slots, addSlot, updateSlot, deleteSlot } = useApp();
+  const {
+  slots,
+  addSlot,
+  updateSlot,
+  deleteSlot,
+  generateMonthlySlots,
+} = useApp();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<TimeSlot | null>(null);
   const [form, setForm] = useState<SlotFormState>(DEFAULT_FORM);
+  const [generating, setGenerating] = useState(false);
+
+const handleGenerateMonthly = async () => {
+  const confirmed = window.confirm(
+    'Generate all 3 daily slots for January 2027? Existing slots and bookings will be preserved.'
+  );
+
+  if (!confirmed) return;
+
+  setGenerating(true);
+
+  try {
+    await generateMonthlySlots(2027, 1);
+  } finally {
+    setGenerating(false);
+  }
+};
 
   const openCreate = () => {
     setEditingSlot(null);
@@ -76,7 +99,17 @@ const handleSubmit = async (e: FormEvent) => {
           <p className="text-sm text-[#526861]">
             Configure time windows, set machine capacity, or pause slots for maintenance.
             Changes sync directly to the Student Booking page.
-          </p>
+          </p><button
+  type="button"
+  onClick={handleGenerateMonthly}
+  disabled={generating}
+  className="inline-flex items-center gap-2 rounded-xl bg-[#164E42] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#103C33] transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+>
+  <Plus className="h-4 w-4" />
+  <span>
+    {generating ? 'Generating...' : 'Generate January Slots'}
+  </span>
+</button>
           <button
             type="button"
             onClick={openCreate}

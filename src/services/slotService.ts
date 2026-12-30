@@ -71,11 +71,25 @@ export const slotService = {
     date?: string;
     availableOnly?: boolean;
   }) => {
-    const response = await api.get<SlotListResponse>('/slots', { params });
+    const response = await api.get<SlotListResponse>('/slots', {
+  params: { limit: 100, ...params },
+});
 
     return {
       ...response,
       data: response.data.data.slots.map(mapSlot),
+    };
+  },
+    generateMonthly: async (year: number, month: number) => {
+    const response = await api.post('/slots/generate-month', {
+      year,
+      month,
+    });
+
+    return response.data.data as {
+      created: number;
+      existing: number;
+      total: number;
     };
   },
 

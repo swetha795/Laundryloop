@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarCheck,
@@ -47,8 +47,14 @@ export function BookLaundryPage() {
   const [viewMonth, setViewMonth] = useState(todayDate.getMonth());
   const [selectedDate, setSelectedDate] = useState(todayISO);
 
-  const firstOpenSlot = slots.find((s) => s.available && s.bookedCount < s.capacity);
-  const [selectedSlotId, setSelectedSlotId] = useState(firstOpenSlot?.id || '');
+  const [selectedSlotId, setSelectedSlotId] = useState('');
+
+const dateSlots = useMemo(
+  () => slots.filter((slot) => slot.date === selectedDate),
+  [slots, selectedDate]
+);
+
+
   const [serviceType, setServiceType] = useState<LaundryServiceType>('Standard Wash & Fold');
   const [bagCount, setBagCount] = useState(1);
   const [hostelBlock, setHostelBlock] = useState(initialBlock);
@@ -112,7 +118,14 @@ export function BookLaundryPage() {
     year: 'numeric',
   });
 
-  const selectedSlot = slots.find((s) => s.id === selectedSlotId) || null;
+  const selectedSlot = dateSlots.find((s) => s.id === selectedSlotId) || null;
+  useEffect(() => {
+  const firstOpenSlot = dateSlots.find(
+    (slot) => slot.available && slot.bookedCount < slot.capacity
+  );
+
+  setSelectedSlotId(firstOpenSlot?.id || '');
+}, [selectedDate, dateSlots]);
   const selectedService = SERVICE_OPTIONS.find((s) => s.id === serviceType)!;
   const estimatedWeight = (bagCount * 2.8).toFixed(1);
   const estimatedWaterSaved = bagCount * selectedService.waterSavedPerBagLiters;
@@ -351,7 +364,7 @@ export function BookLaundryPage() {
             </p>
 
             <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
-              {slots.map((slot) => {
+              {dateSlots.map((slot) => {
                 const remaining = Math.max(0, slot.capacity - slot.bookedCount);
                 const pct = Math.min(100, Math.round((slot.bookedCount / slot.capacity) * 100));
                 const unavailable = !slot.available || remaining === 0;

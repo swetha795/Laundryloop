@@ -5,6 +5,7 @@ import {
   createSlot,
   updateSlot,
   deleteSlot,
+  generateMonthlySlots,
 } from '../controllers/slotController.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { authorizeRoles } from '../middleware/roleMiddleware.js';
@@ -17,7 +18,7 @@ const router = Router();
 router.use(protect);
 
 router.get('/', getSlots);
-router.get('/:id', mongoIdParamValidator, validateRequest, getSlotById);
+router.post('/generate-month', authorizeRoles('admin'), generateMonthlySlots);
 router.post('/', authorizeRoles('admin'), createSlotValidator, validateRequest, createSlot);
 router.patch('/:id', authorizeRoles('admin'), updateSlotValidator, validateRequest, updateSlot);
 router.delete('/:id', authorizeRoles('admin'), mongoIdParamValidator, validateRequest, deleteSlot);
